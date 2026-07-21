@@ -345,12 +345,11 @@ const PublicGallery: React.FC = () => {
     if (selectedPhotos.size === 0) return alert("Selecione fotos primeiro.");
     try {
       setIsFinishing(true);
-      // Tenta deletar as seleções antigas. Se a coluna is_paid existir, deletamos apenas as que NÃO foram pagas.
-      // As fotos já pagas são protegidas e não podem ser deletadas ou reinseridas.
+      // Tenta deletar as seleções antigas. Se houver fotos pagas, deletamos apenas as que NÃO foram pagas.
       let delQuery = supabase.from('selections').delete().eq('album_id', album?.id).eq('client_id', client.id);
       
       if (paidPhotos.size > 0) {
-        delQuery = delQuery.eq('is_paid', false);
+        delQuery = delQuery.or('is_paid.eq.false,is_paid.is.null');
       }
       
       const { error: delError } = await delQuery;
@@ -359,7 +358,8 @@ const PublicGallery: React.FC = () => {
          // Fallback se a coluna não existir, deleta tudo
          await supabase.from('selections').delete().eq('album_id', album?.id).eq('client_id', client.id);
       } else if (delError) {
-         throw delError;
+         console.error("Erro ao deletar:", delError);
+         // Não lançamos erro aqui, tentamos fazer o upsert mesmo assim
       }
 
       // Filtramos o payload para conter APENAS as fotos que ainda NÃO foram pagas.
@@ -376,11 +376,11 @@ const PublicGallery: React.FC = () => {
         const chunkSize = 500;
         for (let i = 0; i < payload.length; i += chunkSize) {
           const chunk = payload.slice(i, i + chunkSize);
-          const { error } = await supabase.from('selections').insert(chunk);
+          const { error } = await supabase.from('selections').upsert(chunk, { onConflict: 'album_id,photo_id,client_id' });
           
           if (error && error.message?.includes('is_paid')) {
              const fallbackChunk = chunk.map(({ is_paid, ...rest }) => rest);
-             const { error: retryError } = await supabase.from('selections').insert(fallbackChunk);
+             const { error: retryError } = await supabase.from('selections').upsert(fallbackChunk, { onConflict: 'album_id,photo_id,client_id' });
              if (retryError) throw retryError;
           } else if (error) {
              throw error;
@@ -410,7 +410,10 @@ const PublicGallery: React.FC = () => {
 
       setIsFinished(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) { alert("Erro ao salvar seleção."); } finally { setIsFinishing(false); }
+    } catch (err: any) { 
+      console.error("Erro completo ao salvar:", err);
+      alert(`Erro ao salvar seleção: ${err.message || JSON.stringify(err)}`); 
+    } finally { setIsFinishing(false); }
   };
 
   const handleSelectMorePhotos = () => {
