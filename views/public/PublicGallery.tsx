@@ -345,25 +345,46 @@ const PublicGallery: React.FC = () => {
     if (selectedPhotos.size === 0) return alert("Selecione fotos primeiro.");
     try {
       setIsFinishing(true);
-      await supabase.from('selections').delete().eq('album_id', album?.id).eq('client_id', client.id);
-      const payload = Array.from(selectedPhotos).map(id => ({ 
-        album_id: album?.id, 
-        client_id: client.id, 
-        photo_id: id,
-        is_paid: paidPhotos.has(id)
-      }));
+      // Tenta deletar as seleções antigas. Se a coluna is_paid existir, deletamos apenas as que NÃO foram pagas.
+      // As fotos já pagas são protegidas e não podem ser deletadas ou reinseridas.
+      let delQuery = supabase.from('selections').delete().eq('album_id', album?.id).eq('client_id', client.id);
       
-      const chunkSize = 500;
-      for (let i = 0; i < payload.length; i += chunkSize) {
-        const chunk = payload.slice(i, i + chunkSize);
-        const { error } = await supabase.from('selections').insert(chunk);
-        
-        if (error && error.message?.includes('is_paid')) {
-           const fallbackChunk = chunk.map(({ is_paid, ...rest }) => rest);
-           const { error: retryError } = await supabase.from('selections').insert(fallbackChunk);
-           if (retryError) throw retryError;
-        } else if (error) {
-           throw error;
+      if (paidPhotos.size > 0) {
+        delQuery = delQuery.eq('is_paid', false);
+      }
+      
+      const { error: delError } = await delQuery;
+      
+      if (delError && delError.message?.includes('is_paid')) {
+         // Fallback se a coluna não existir, deleta tudo
+         await supabase.from('selections').delete().eq('album_id', album?.id).eq('client_id', client.id);
+      } else if (delError) {
+         throw delError;
+      }
+
+      // Filtramos o payload para conter APENAS as fotos que ainda NÃO foram pagas.
+      const payload = Array.from(selectedPhotos)
+        .filter(id => !paidPhotos.has(id))
+        .map(id => ({ 
+          album_id: album?.id, 
+          client_id: client.id, 
+          photo_id: id,
+          is_paid: false
+        }));
+      
+      if (payload.length > 0) {
+        const chunkSize = 500;
+        for (let i = 0; i < payload.length; i += chunkSize) {
+          const chunk = payload.slice(i, i + chunkSize);
+          const { error } = await supabase.from('selections').insert(chunk);
+          
+          if (error && error.message?.includes('is_paid')) {
+             const fallbackChunk = chunk.map(({ is_paid, ...rest }) => rest);
+             const { error: retryError } = await supabase.from('selections').insert(fallbackChunk);
+             if (retryError) throw retryError;
+          } else if (error) {
+             throw error;
+          }
         }
       }
       

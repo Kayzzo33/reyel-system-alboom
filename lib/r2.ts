@@ -11,8 +11,8 @@ const getEnv = (key: string, fallback: string): string => {
 
 export const R2_CONFIG = {
   accountId: getEnv('VITE_R2_ACCOUNT_ID', '62b6d9afa718591cb73da40f3baf5080'), 
-  accessKeyId: getEnv('VITE_R2_ACCESS_KEY_ID', 'e2de216216b266c0b8839fc3796e4098'), 
-  secretAccessKey: getEnv('VITE_R2_SECRET_ACCESS_KEY', '8d9e514a7ff5bc56ce6f8a609d79a497571c75ee79e4910146edf16d0cbc3c50'),
+  accessKeyId: getEnv('VITE_R2_ACCESS_KEY_ID', '2d10557ff928a1f20025056e4f7cf500'), 
+  secretAccessKey: getEnv('VITE_R2_SECRET_ACCESS_KEY', 'a59dea3487858f532016d0f33de3307e1328d7b50ec3ebd95b734e3c29d45caa'),
   bucketName: getEnv('VITE_R2_BUCKET_NAME', 'galeria-cliente'),
   publicUrl: getEnv('VITE_R2_PUBLIC_URL', 'https://pub-9082650379b84bf7a848577262e60686.r2.dev') 
 };
