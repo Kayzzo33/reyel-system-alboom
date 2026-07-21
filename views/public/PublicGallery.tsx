@@ -376,11 +376,11 @@ const PublicGallery: React.FC = () => {
         const chunkSize = 500;
         for (let i = 0; i < payload.length; i += chunkSize) {
           const chunk = payload.slice(i, i + chunkSize);
-          const { error } = await supabase.from('selections').upsert(chunk, { onConflict: 'album_id,photo_id,client_id' });
+          const { error } = await supabase.from('selections').insert(chunk);
           
           if (error && error.message?.includes('is_paid')) {
              const fallbackChunk = chunk.map(({ is_paid, ...rest }) => rest);
-             const { error: retryError } = await supabase.from('selections').upsert(fallbackChunk, { onConflict: 'album_id,photo_id,client_id' });
+             const { error: retryError } = await supabase.from('selections').insert(fallbackChunk);
              if (retryError) throw retryError;
           } else if (error) {
              throw error;
