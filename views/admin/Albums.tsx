@@ -1,12 +1,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
-import { uploadPhotoWithThumbnail, uploadPhotoToR2, R2_CONFIG } from '../../lib/r2';
+import { uploadPhotoWithThumbnail, uploadPhotoToR2, deleteR2Prefix, deleteR2Keys, extractR2KeyFromUrl, R2_CONFIG } from '../../lib/r2';
 import { ICONS, COLORS } from '../../constants';
 import Button from '../../components/ui/Button';
 import { Album, Client, Photo, Profile } from '../../types';
 
-const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }> = ({ initialOpenModal, onModalClose }) => {
+const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void; onOpenStorage?: () => void }> = ({ initialOpenModal, onModalClose, onOpenStorage }) => {
   const [albums, setAlbums] = useState<Album[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,6 +18,8 @@ const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }
   const [albumPhotos, setAlbumPhotos] = useState<Photo[]>([]);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [deleteProgress, setDeleteProgress] = useState<string | null>(null);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -123,12 +125,22 @@ const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }
       };
       
       if (isEditing && selectedAlbum) {
+        const oldCapaUrl = selectedAlbum.capa_url;
         const { error } = await supabase
           .from('albums')
           .update(payload)
           .eq('id', selectedAlbum.id);
 
         if (error) throw error;
+
+        if (oldCapaUrl && oldCapaUrl !== payload.capa_url) {
+          const oldCoverKey = extractR2KeyFromUrl(oldCapaUrl);
+          const usedElsewhere = albums.some(a => a.id !== selectedAlbum.id && a.capa_url === oldCapaUrl);
+          if (oldCoverKey && !usedElsewhere) {
+            deleteR2Keys([oldCoverKey]).catch(e => console.warn("Aviso ao limpar capa antiga no R2:", e));
+          }
+        }
+
         setSelectedAlbum(prev => prev ? ({ ...prev, ...payload }) : null);
         setIsModalOpen(false);
         fetchAlbums();
@@ -288,13 +300,57 @@ const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }
   };
 
   const handleDeleteAlbum = async (albumId: string) => {
-    if (!confirm("⚠️ Atenção: Isso excluirá o álbum e TODAS as fotos. Continuar?")) return;
+    if (!confirm("⚠️ Atenção: Isso excluirá o álbum e TODAS as fotos do banco e do R2 permanentemente. Continuar?")) return;
     try {
+      setDeleteProgress('Localizando arquivos no R2...');
+      const { failed } = await deleteR2Prefix(`albums/${albumId}/`, (deleted, total) => {
+        setDeleteProgress(`Removendo arquivos do R2 (${deleted}/${total})...`);
+      });
+
+      if (failed.length > 0) {
+        throw new Error(`Falha ao remover ${failed.length} arquivos no R2. Tente novamente.`);
+      }
+
+      const albumObj = albums.find(a => a.id === albumId) || selectedAlbum;
+      if (albumObj?.capa_url) {
+        const coverKey = extractR2KeyFromUrl(albumObj.capa_url);
+        const usedElsewhere = albums.some(a => a.id !== albumId && a.capa_url === albumObj.capa_url);
+        if (coverKey && !usedElsewhere) {
+          await deleteR2Keys([coverKey]).catch(e => console.warn("Aviso ao apagar capa no R2:", e));
+        }
+      }
+
+      setDeleteProgress('Removendo álbum do banco...');
       const { error } = await supabase.from('albums').delete().eq('id', albumId);
       if (error) throw error;
       setAlbums(prev => prev.filter(a => a.id !== albumId));
       setSelectedAlbum(null);
-    } catch (err: any) { alert("Erro ao excluir: " + err.message); }
+    } catch (err: any) {
+      alert("Erro ao excluir: " + err.message);
+    } finally {
+      setDeleteProgress(null);
+    }
+  };
+
+  const handleDeletePhoto = async (photo: Photo) => {
+    if (!confirm(`Excluir a foto "${photo.filename}" permanentemente do álbum e do R2?`)) return;
+    try {
+      setDeletingPhotoId(photo.id);
+      const keysToDelete = [photo.r2_key_original, photo.r2_key_thumbnail, photo.r2_key_watermarked].filter(Boolean) as string[];
+      if (keysToDelete.length > 0) {
+        const { failed } = await deleteR2Keys(keysToDelete);
+        if (failed.length > 0) {
+          throw new Error("Não foi possível remover o arquivo do R2.");
+        }
+      }
+      const { error } = await supabase.from('photos').delete().eq('id', photo.id);
+      if (error) throw error;
+      setAlbumPhotos(prev => prev.filter(p => p.id !== photo.id));
+    } catch (err: any) {
+      alert("Erro ao excluir foto: " + err.message);
+    } finally {
+      setDeletingPhotoId(null);
+    }
   };
 
   const renderMainContent = () => {
@@ -311,25 +367,25 @@ const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }
             </div>
             <div className="flex flex-wrap gap-3 lg:ml-auto">
                <Button variant="ghost" className="rounded-xl text-[10px] font-black uppercase tracking-widest border border-white/10 text-white" onClick={openEditModal}>
-                 {ICONS.Config} <span className="ml-2">Configurações</span>
+                 {ICONS.Config} <span>Configurações</span>
                </Button>
                <Button variant="ghost" className="rounded-xl text-[10px] font-black uppercase tracking-widest border border-white/10 text-white" onClick={() => fileInputRef.current?.click()}>
-                 {ICONS.Plus} <span className="ml-2">Add Fotos</span>
+                 {ICONS.Plus} <span>Add Fotos</span>
                </Button>
                <Button variant={isCopied ? "secondary" : "primary"} className="rounded-xl px-6" onClick={() => {
                   const url = `${window.location.origin}${window.location.pathname}?gallery=${selectedAlbum.share_token}`;
                   navigator.clipboard.writeText(url).then(() => { setIsCopied(true); setTimeout(() => setIsCopied(false), 2000); });
                }}>
-                 {isCopied ? ICONS.Check : ICONS.Share} <span className="ml-2">{isCopied ? "Copiado!" : "Link"}</span>
+                 {isCopied ? ICONS.Check : ICONS.Share} <span>{isCopied ? "Copiado!" : "Link"}</span>
                </Button>
                <Button variant="ghost" className="rounded-xl text-red-600 hover:bg-red-600/10" onClick={() => handleDeleteAlbum(selectedAlbum.id)}>{ICONS.Delete}</Button>
             </div>
           </header>
 
-          {uploadStatus && (
+          {(uploadStatus || deleteProgress) && (
             <div className="bg-red-600/10 border border-red-600/20 p-6 rounded-2xl flex items-center gap-4 animate-pulse">
               <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin"></div>
-              <span className="text-[10px] font-black uppercase text-red-600 tracking-widest">{uploadStatus}</span>
+              <span className="text-[10px] font-black uppercase text-red-600 tracking-widest">{deleteProgress || uploadStatus}</span>
             </div>
           )}
 
@@ -337,6 +393,15 @@ const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }
             {loadingPhotos ? [1,2,3,4,5,6].map(i => <div key={i} className="aspect-square bg-[#0a0a0a] rounded-2xl animate-pulse border border-white/5"></div>) : albumPhotos.map(photo => (
               <div key={photo.id} className="group relative aspect-square bg-[#0a0a0a] rounded-3xl overflow-hidden border border-white/5">
                 <img src={`${R2_CONFIG.publicUrl}/${photo.r2_key_thumbnail}`} className="w-full h-full object-cover" loading="lazy" />
+                <button
+                  type="button"
+                  title="Excluir foto do álbum e do R2"
+                  disabled={deletingPhotoId === photo.id}
+                  onClick={() => handleDeletePhoto(photo)}
+                  className="absolute top-3 right-3 p-2.5 rounded-xl bg-black/80 text-red-500 hover:bg-red-600 hover:text-white opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all border border-white/10 shadow-lg disabled:opacity-50"
+                >
+                  {ICONS.Delete}
+                </button>
               </div>
             ))}
             {albumPhotos.length === 0 && !loadingPhotos && (
@@ -351,14 +416,21 @@ const Albums: React.FC<{ initialOpenModal?: boolean; onModalClose?: () => void }
 
     return (
       <div className="space-y-8 animate-in fade-in duration-500">
-        <header className="flex justify-between items-center">
+        <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <h2 className="text-3xl font-black text-white tracking-tighter uppercase">Meus Álbuns</h2>
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tighter uppercase">Meus Álbuns</h2>
             <p className="text-slate-600 font-medium text-sm">Gerencie suas entregas profissionais.</p>
           </div>
-          <Button variant="primary" className="rounded-2xl px-8 py-4 font-black text-xs uppercase shadow-2xl" onClick={handleOpenCreateModal}>
-            {ICONS.Plus} Criar Galeria
-          </Button>
+          <div className="flex flex-wrap w-full sm:w-auto gap-3">
+            {onOpenStorage && (
+              <Button variant="ghost" className="flex-1 sm:flex-initial rounded-2xl px-5 py-3.5 font-black text-[10px] uppercase border border-white/10 text-slate-300 hover:text-white" onClick={onOpenStorage}>
+                {ICONS.Storage} <span>Limpar R2</span>
+              </Button>
+            )}
+            <Button variant="primary" className="flex-1 sm:flex-initial rounded-2xl px-6 py-3.5 font-black text-[10px] uppercase shadow-2xl" onClick={handleOpenCreateModal}>
+              {ICONS.Plus} <span>Criar Galeria</span>
+            </Button>
+          </div>
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">

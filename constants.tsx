@@ -39,5 +39,6 @@ export const ICONS = {
   View: safeIcon('Eye'),
   Plus: safeIcon('Plus'),
   Back: safeIcon('ArrowLeft'),
-  Search: safeIcon('Search')
+  Search: safeIcon('Search'),
+  Storage: safeIcon('HardDrive')
 };

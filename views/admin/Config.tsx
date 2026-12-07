@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
-import { uploadPhotoToR2 } from '../../lib/r2';
+import { uploadPhotoToR2, deleteR2Keys, extractR2KeyFromUrl } from '../../lib/r2';
 import { ICONS } from '../../constants';
 import Button from '../../components/ui/Button';
 import { Profile } from '../../types';
@@ -57,9 +57,14 @@ const Config: React.FC = () => {
       const fileName = `${type}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
       const path = `brand/${profile.id}/${fileName}`;
       
+      const oldUrl = type === 'logo' ? profile.logo_url : profile.marca_dagua_url;
       const { url } = await uploadPhotoToR2(file, path);
       const updates = type === 'logo' ? { logo_url: url } : { marca_dagua_url: url };
       await supabase.from('profiles').update(updates).eq('id', profile.id);
+      if (oldUrl && oldUrl !== url) {
+        const oldKey = extractR2KeyFromUrl(oldUrl);
+        if (oldKey) deleteR2Keys([oldKey]).catch(() => {});
+      }
       setProfile({ ...profile, ...updates });
       alert("Upload concluído!");
     } catch (err: any) {

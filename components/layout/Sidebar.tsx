@@ -16,6 +16,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, is
     { id: 'albums', label: 'Álbuns', icon: ICONS.Albums },
     { id: 'clients', label: 'Clientes', icon: ICONS.Clients },
     { id: 'orders', label: 'Pedidos', icon: ICONS.Orders },
+    { id: 'storage', label: 'Limpeza R2', icon: ICONS.Storage },
     { id: 'config', label: 'Configurações', icon: ICONS.Config },
   ];
 

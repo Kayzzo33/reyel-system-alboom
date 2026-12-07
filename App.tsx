@@ -6,6 +6,7 @@ import Albums from './views/admin/Albums';
 import Clients from './views/admin/Clients';
 import Orders from './views/admin/Orders';
 import Config from './views/admin/Config';
+import StorageR2 from './views/admin/StorageR2';
 import Login from './views/auth/Login';
 import PublicGallery from './views/public/PublicGallery';
 import { supabase } from './lib/supabase';
@@ -82,17 +83,6 @@ const App: React.FC = () => {
 
   return (
     <div className="flex min-h-screen bg-[#000000] text-slate-100 overflow-x-hidden">
-      {/* Menu Mobile superior */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 bg-[#0a0a0a]/80 backdrop-blur-xl border-b border-white/5 z-50 p-4 flex justify-between items-center">
-        <h1 className="text-xl font-black text-white tracking-tighter">REYEL<span className="text-red-600">PROD</span></h1>
-        <button 
-          onClick={() => setIsSidebarOpen(true)}
-          className="p-3 bg-white/5 rounded-xl text-white"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-        </button>
-      </div>
-
       <Sidebar 
         activeTab={activeTab} 
         setActiveTab={setActiveTab} 
@@ -101,22 +91,38 @@ const App: React.FC = () => {
         onClose={() => setIsSidebarOpen(false)}
       />
 
-      <main className="flex-1 lg:ml-64 p-4 md:p-8 pt-24 lg:pt-8 w-full max-w-full overflow-x-hidden">
-        <div className="max-w-7xl mx-auto w-full">
-          {activeTab === 'dashboard' && (
-            <Dashboard onAction={() => handleNavigateToAlbums(true)} />
-          )}
-          {activeTab === 'albums' && (
-            <Albums 
-              initialOpenModal={autoOpenAlbumModal} 
-              onModalClose={() => setAutoOpenAlbumModal(false)} 
-            />
-          )}
-          {activeTab === 'clients' && <Clients />}
-          {activeTab === 'orders' && <Orders />}
-          {activeTab === 'config' && <Config />}
-        </div>
-      </main>
+      <div className="flex-1 lg:ml-64 flex flex-col min-w-0 w-full">
+        {/* Menu Mobile / Tablet superior */}
+        <header className="lg:hidden sticky top-0 bg-[#0a0a0a]/90 backdrop-blur-xl border-b border-white/5 z-40 px-4 py-3.5 flex justify-between items-center">
+          <h1 className="text-xl font-black text-white tracking-tighter">REYEL<span className="text-red-600">PROD</span></h1>
+          <button 
+            onClick={() => setIsSidebarOpen(true)}
+            className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white transition-colors"
+            aria-label="Abrir menu"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full max-w-full">
+          <div className="max-w-7xl mx-auto w-full">
+            {activeTab === 'dashboard' && (
+              <Dashboard onAction={() => handleNavigateToAlbums(true)} />
+            )}
+            {activeTab === 'albums' && (
+              <Albums 
+                initialOpenModal={autoOpenAlbumModal} 
+                onModalClose={() => setAutoOpenAlbumModal(false)}
+                onOpenStorage={() => setActiveTab('storage')}
+              />
+            )}
+            {activeTab === 'clients' && <Clients />}
+            {activeTab === 'orders' && <Orders />}
+            {activeTab === 'storage' && <StorageR2 />}
+            {activeTab === 'config' && <Config />}
+          </div>
+        </main>
+      </div>
     </div>
   );
 };

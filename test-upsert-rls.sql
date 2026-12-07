@@ -1,0 +1,1 @@
+-- just a syntax check for the sql I'm about to give
